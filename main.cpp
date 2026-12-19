@@ -1,101 +1,98 @@
-#define SDL_MAIN_USE_CALLBACKS  // This is necessary for the new callbacks API. To use the legacy API, don't define this. 
+#include "SDL3/SDL_surface.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
-#include <SDL3/SDL_init.h>
-#include <SDL3_ttf/SDL_ttf.h>
-#include <SDL3_mixer/SDL_mixer.h>
-#include <SDL3_image/SDL_image.h>
 #include <cmath>
-#include <string_view>
-#include <filesystem>
-#include <thread>
+#include <cstdlib>
+#include <cstring>
 
-constexpr uint32_t windowStartWidth = 400;
-constexpr uint32_t windowStartHeight = 400;
+#include "src/frame_buffer_mngr.hpp"
 
-struct AppContext {
-    SDL_Window* window;
-    SDL_Renderer* renderer;
-    SDL_Texture* messageTex, *imageTex;
-    SDL_FRect messageDest;
-    SDL_AudioDeviceID audioDevice;
-    SDL_AppResult app_quit = SDL_APP_CONTINUE;
-};
+#define FPS_TO_FRAMETIME_MS(fps) ( 1000u / fps )
+
+constexpr uint32_t windowStartWidth = 1024;
+constexpr uint32_t windowStartHeight = 768;
+constexpr uint32_t BYTES_PER_PIXEL = 3;
+
+// What we draw to the screen
+static uint8_t frame_buffer[BYTES_PER_PIXEL * windowStartHeight * windowStartWidth];
 
 SDL_AppResult SDL_Fail(){
     SDL_LogError(SDL_LOG_CATEGORY_CUSTOM, "Error %s", SDL_GetError());
     return SDL_APP_FAILURE;
 }
 
-SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
-    // init the library, here we make a window so we only need the Video capabilities.
+int main(int argc, char * argv[]) {
+
     if (not SDL_Init(SDL_INIT_VIDEO)){
         return SDL_Fail();
     }
-    
-    // init TTF
-    if (not TTF_Init()) {
-        return SDL_Fail();
-    }
-        
-    // create a window
-   
+             
     SDL_Window* window = SDL_CreateWindow("SDL Minimal Sample", windowStartWidth, windowStartHeight, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (not window){
         return SDL_Fail();
     }
-    
-    // create a renderer
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, NULL);
-    if (not renderer){
+     
+    SDL_SetWindowResizable(window, false);
+
+    SDL_Surface * window_surface = SDL_GetWindowSurface(window);
+    if (not window_surface) {
         return SDL_Fail();
     }
     
-    // load the font
-#if __ANDROID__
-    std::filesystem::path basePath = "";   // on Android we do not want to use basepath. Instead, assets are available at the root directory.
-#else
-    auto basePathPtr = SDL_GetBasePath();
-     if (not basePathPtr){
+#if 0
+
+    std::memset(frame_buffer, 0x3f, sizeof(frame_buffer));
+    SDL_Surface * frame_buffer_surface =
+        SDL_CreateSurfaceFrom(
+            windowStartWidth, 
+            windowStartHeight, 
+            SDL_PIXELFORMAT_RGB24,
+            frame_buffer, 
+            windowStartWidth * BYTES_PER_PIXEL); 
+
+    if (not frame_buffer_surface) {
         return SDL_Fail();
     }
-     const std::filesystem::path basePath = basePathPtr;
+
 #endif
 
-    const auto fontPath = basePath / "Inter-VariableFont.ttf";
-    TTF_Font* font = TTF_OpenFont(fontPath.string().c_str(), 36);
-    if (not font) {
+    auto frame_buff_mngr = FrameBufferMngr(windowStartWidth, windowStartHeight, BYTES_PER_PIXEL);
+
+    Vec3 bright_red{1.0f, 0.f, 0.f};
+    const Vec3 purple{0.5f, 0.0f, 0.5f};
+
+#if 0
+
+    // Bright red almost horizontal
+    frame_buff_mngr.draw_line({-0.25f, 0.0f}, {0.25f, 0.2f}, {1.0f, 0.f, 0.f});
+
+    // Purple almost vertical
+    frame_buff_mngr.draw_line({0.0f, 0.7f}, {-0.3f, -0.5f}, {0.5f, 0.0f, 0.5f});
+
+#endif
+
+    // Bright red almost horizontal
+    frame_buff_mngr.draw_line({-0.25f, 0.0f}, {0.25f, 0.0f}, {1.0f, 0.f, 0.f});
+
+    // Purple almost vertical
+    frame_buff_mngr.draw_line({0.0f, 0.7f}, {0.0f, -0.5f}, {0.5f, 0.0f, 0.5f});
+
+    SDL_Surface * frame_buffer_surface =
+        SDL_CreateSurfaceFrom(
+            windowStartWidth, 
+            windowStartHeight, 
+            SDL_PIXELFORMAT_RGB24,
+            frame_buff_mngr.get_frame_buffer(), 
+            windowStartWidth * BYTES_PER_PIXEL); 
+
+    if (not frame_buffer_surface) {
         return SDL_Fail();
     }
 
-    // render the font to a surface
-    const std::string_view text = "Hello SDL!";
-    SDL_Surface* surfaceMessage = TTF_RenderText_Solid(font, text.data(), text.length(), { 255,255,255 });
 
-    // make a texture from the surface
-    SDL_Texture* messageTex = SDL_CreateTextureFromSurface(renderer, surfaceMessage);
-
-    // we no longer need the font or the surface, so we can destroy those now.
-    TTF_CloseFont(font);
-    SDL_DestroySurface(surfaceMessage);
-
-    // load the SVG
-    auto svg_surface = IMG_Load((basePath / "gs_tiger.svg").string().c_str());
-    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer, svg_surface);
-    SDL_DestroySurface(svg_surface);
-    
-
-    // get the on-screen dimensions of the text. this is necessary for rendering it
-    auto messageTexProps = SDL_GetTextureProperties(messageTex);
-    SDL_FRect text_rect{
-            .x = 0,
-            .y = 0,
-            .w = float(SDL_GetNumberProperty(messageTexProps, SDL_PROP_TEXTURE_WIDTH_NUMBER, 0)),
-            .h = float(SDL_GetNumberProperty(messageTexProps, SDL_PROP_TEXTURE_HEIGHT_NUMBER, 0))
-    };
-    
     // print some information about the window
     SDL_ShowWindow(window);
+
     {
         int width, height, bbwidth, bbheight;
         SDL_GetWindowSize(window, &width, &height);
@@ -107,67 +104,32 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
         }
     }
 
-    // set up the application data
-    *appstate = new AppContext{
-       .window = window,
-       .renderer = renderer,
-       .messageTex = messageTex,
-       .imageTex = tex,
-       .messageDest = text_rect,
-    };
-    
-    SDL_SetRenderVSync(renderer, -1);   // enable vysnc
-    
-    SDL_Log("Application started successfully!");
+    bool is_running = true;
+    SDL_Event event;
 
-    return SDL_APP_CONTINUE;
-}
+    while (is_running) {
 
-SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event* event) {
-    auto* app = (AppContext*)appstate;
-    
-    if (event->type == SDL_EVENT_QUIT) {
-        app->app_quit = SDL_APP_SUCCESS;
-    }
-
-    return SDL_APP_CONTINUE;
-}
-
-SDL_AppResult SDL_AppIterate(void *appstate) {
-    auto* app = (AppContext*)appstate;
-
-    // draw a color
-    auto time = SDL_GetTicks() / 1000.f;
-    auto red = (std::sin(time) + 1) / 2.0 * 255;
-    auto green = (std::sin(time / 2) + 1) / 2.0 * 255;
-    auto blue = (std::sin(time) * 2 + 1) / 2.0 * 255;
-    
-    SDL_SetRenderDrawColor(app->renderer, red, green, blue, SDL_ALPHA_OPAQUE);
-    SDL_RenderClear(app->renderer);
-
-    // Renderer uses the painter's algorithm to make the text appear above the image, we must render the image first.
-    SDL_RenderTexture(app->renderer, app->imageTex, NULL, NULL);
-    SDL_RenderTexture(app->renderer, app->messageTex, NULL, &app->messageDest);
-
-    SDL_RenderPresent(app->renderer);
-
-    return app->app_quit;
-}
-
-void SDL_AppQuit(void* appstate, SDL_AppResult result) {
-    auto* app = (AppContext*)appstate;
-    if (app) {
-        SDL_DestroyRenderer(app->renderer);
-        SDL_DestroyWindow(app->window);
+        uint64_t start_ticks = SDL_GetTicks();
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_EVENT_QUIT) {
+                is_running = false;
+            }
+        }
         
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-        //Mix_FreeMusic(app->music); // this call blocks until the music has finished fading
-        SDL_CloseAudioDevice(app->audioDevice);
+        SDL_BlitSurface(frame_buffer_surface, NULL, window_surface, NULL);
+        SDL_UpdateWindowSurface(window);
 
-        delete app;
+        uint64_t end_ticks = SDL_GetTicks();
+        uint64_t frame_duration = end_ticks - start_ticks;
+        if (frame_duration < FPS_TO_FRAMETIME_MS(60)) {
+            SDL_Delay(FPS_TO_FRAMETIME_MS(60) - frame_duration);
+        }
     }
-    TTF_Quit();
 
-    SDL_Log("Application quit successfully!");
+
+    SDL_DestroyWindow(window);
+    SDL_DestroySurface(window_surface);
+    SDL_DestroySurface(frame_buffer_surface);
     SDL_Quit();
+    return 0;
 }

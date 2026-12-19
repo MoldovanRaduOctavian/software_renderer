@@ -1,0 +1,16 @@
+3D Software (CPU based) Renderer
+
+Requirements:
+
+- it must be reusable -> I potentially want to create a cs 1.6 clone with it
+- structure it as a linkable library
+
+- first stage: make it such you can import a 3d model, perform transforms on it
+, change viewing perspecitve, apply backface culling and lighting
+
+Things to do:
+- first thing to do: open an SDL3 window that we can draw on -> DONE
+- Implement an algorithm to draw lines: bresenham or dda, or something similar
+- Define a class to manage the frame buffer that gets drawn to the screen
+- Try to emulate the OpenGL coordinate system? ([-1.0, 1.0], (0, 0) in the middle)
+
